@@ -1,0 +1,199 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Core Agent Configuration
+model Agent {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  systemPrompt    String?
+  isActive        Boolean  @default(true)
+  defaultProviderId String?
+  defaultModelId    String?
+  temperature     Float    @default(0.7)
+  maxTokens       Int      @default(4096)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  conversations   Conversation[]
+  defaultProvider Provider?       @relation(fields: [defaultProviderId], references: [id])
+  defaultModel    Model?          @relation(fields: [defaultModelId], references: [id])
+}
+
+// LLM Provider Configuration
+model Provider {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  displayName String?
+  type        String   // openai, anthropic, google, mistral, custom
+  baseUrl     String?
+  apiKey      String?  // Encrypted
+  isActive    Boolean  @default(true)
+  headers     String?  // JSON string for custom headers
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  models      Model[]
+  agents      Agent[]
+  gateways    Gateway[]
+}
+
+// Model Definitions
+model Model {
+  id           String   @id @default(cuid())
+  providerId   String
+  name         String
+  displayName  String?
+  contextWindow Int    @default(4096)
+  maxOutput    Int     @default(4096)
+  supportsVision Boolean @default(false)
+  supportsTools  Boolean @default(true)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  provider     Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  agents       Agent[]
+  
+  @@unique([providerId, name])
+}
+
+// Gateway/API Endpoint Configuration
+model Gateway {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  providerId      String?
+  baseUrl         String
+  isActive        Boolean  @default(true)
+  rateLimitRpm    Int?
+  rateLimitTpm    Int?
+  timeout         Int      @default(30000)
+  retryAttempts   Int      @default(3)
+  authType        String?  // bearer, api_key, custom
+  authHeader      String?
+  customHeaders   String?  // JSON string
+  requestTransform String? // JSON transform rules
+  responseTransform String? // JSON transform rules
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  provider        Provider? @relation(fields: [providerId], references: [id])
+}
+
+// Connectors for External Platforms
+model Connector {
+  id           String   @id @default(cuid())
+  name         String
+  type         String   // telegram, discord, slack
+  isActive     Boolean  @default(false)
+  config       String?  // JSON string for type-specific config
+  botToken     String?  // Encrypted
+  guildId      String?
+  channelId    String?
+  webhookUrl   String?
+  lastSyncAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  conversations Conversation[]
+}
+
+// Conversation History
+model Conversation {
+  id          String   @id @default(cuid())
+  agentId     String?
+  connectorId String?
+  title       String?
+  metadata    String?  // JSON for additional data
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  agent       Agent?     @relation(fields: [agentId], references: [id])
+  connector   Connector? @relation(fields: [connectorId], references: [id])
+  messages    Message[]
+}
+
+// Individual Messages
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String   // user, assistant, system
+  content        String
+  tokens         Int?
+  metadata       String?  // JSON for attachments, etc.
+  createdAt      DateTime @default(now())
+  
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+// File System Access Logs
+model FileAccess {
+  id          String   @id @default(cuid())
+  path        String
+  operation   String   // read, write, delete, create
+  userId      String?
+  agentId     String?
+  success     Boolean
+  error       String?
+  metadata    String?  // JSON for additional details
+  createdAt   DateTime @default(now())
+}
+
+// Generated Application Records
+model GeneratedApp {
+  id          String   @id @default(cuid())
+  name        String
+  language    String   // python, javascript, typescript, go, rust, java, csharp
+  framework   String?
+  description String?
+  prompt      String
+  structure   String?  // JSON for file structure
+  code        String?  // JSON for generated code files
+  status      String   @default("pending") // pending, generating, completed, failed
+  downloadUrl String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Command Execution Logs
+model SystemCommand {
+  id          String   @id @default(cuid())
+  command     String
+  args        String?  // JSON array
+  cwd         String?
+  userId      String?
+  agentId     String?
+  exitCode    Int?
+  stdout      String?
+  stderr      String?
+  confirmed   Boolean  @default(false)
+  executedAt  DateTime?
+  createdAt   DateTime @default(now())
+}
+
+// Settings
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  category    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
